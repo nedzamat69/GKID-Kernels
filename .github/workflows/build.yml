@@ -33,7 +33,7 @@ on:
 
       KERNEL_VERSION:
         description: "GKI LTS kernel line to build"
-        default: "All"
+        default: "6.1"
         type: choice
         options:
           - "All"
@@ -46,12 +46,12 @@ on:
       BUILD_VANILLA:
         description: "Build Vanilla (no KSU)"
         type: boolean
-        default: true
+        default: false
 
       BUILD_KSU:
         description: "Build with KernelSU"
         type: boolean
-        default: true
+        default: false
 
       BUILD_KSU_SUSFS:
         description: "Build with KernelSU and its forks + SUSFS"
@@ -124,7 +124,7 @@ jobs:
           BUILD_KSU: ${{ github.event.inputs.BUILD_KSU }}
           BUILD_KSU_SUSFS: ${{ github.event.inputs.BUILD_KSU_SUSFS }}
         run: |
-          python3 py/generate-matrix.py >> "$GITHUB_OUTPUT"
+          echo 'matrix={"include":[{"name":"6.1-Compat+BSU+SUSFS","kernel_version":"6.1","KSU":"BSU","KSU_COMPAT":"true","KSU_SUSFS":"true","C_LTO":"false","No_DS":"false"}]}' >> "$GITHUB_OUTPUT"
 
   build:
     needs: prepare
@@ -176,6 +176,7 @@ jobs:
         run: |
           export GIT_CLONE_PROTECTION_ACTIVE=false
           chmod +x *.sh py/*.py
+          sed -i '/log "Applying BBRv3 patch"/i apply_patch_file "$KERNEL_PATCHES/common/0010-mm-readahead-fix-null-folio-deref-in-do_page_cache_ra.patch"\ngrep -q "IS_ERR_OR_NULL(folio)" mm/readahead.c || { echo "::error::readahead patch NOT applied"; exit 1; }' build.sh
           ./build.sh
 
       - name: Create KernelSU module for wireless modules
@@ -370,9 +371,7 @@ jobs:
         run: |
           set -euo pipefail
 
-          [[ -n "$BOT_TOKEN" ]] || { echo "::error::BOT_TOKEN is not set"; exit 1; }
-          [[ -n "$CHAT_ID" ]] || { echo "::error::CHAT_ID is not set"; exit 1; }
-          [[ -n "$TOPIC_ID" ]] || { echo "::error::TOPIC_ID is not set"; exit 1; }
+          [[ -n "$BOT_TOKEN" && -n "$CHAT_ID" && -n "$TOPIC_ID" ]] || { echo "Telegram secrets not set in fork, skipping."; exit 0; }
 
           # MULTI_KERNEL/KERNEL_VERSIONS/KERNEL_VERSION/ANDROID_RELEASE come
           # from prepare_release.py's export_github_env(). ANDROID_RELEASE
