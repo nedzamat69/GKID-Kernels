@@ -19,7 +19,7 @@ RELEASE="$(date +v%y.%m.%d)${RUN_NUM}"
 
 mkdir -p $RELEASE_DIR
 
-GKI_RELEASES_REPO="https://github.com/ahmed-alnassif/GKID-Kernels"
+GKI_RELEASES_REPO="https://github.com/${GITHUB_REPOSITORY:-nedzamat69/GKID-Kernels}"
 AK3_ZIP_NAME="$KERNEL_NAME-VARIANT-REL-KVER.zip"
 OUTDIR="$WORKDIR/out"
 KSRC="$WORKDIR/ksrc"
@@ -28,15 +28,7 @@ PATCHES_DIR="$WORKDIR/patches"
 
 source $WORKDIR/functions.sh
 
-if kernel_version_eq "$KERNEL_VERSION" "6.1"; then
-  if [ "$NH" = "true" ]; then
-    KERNEL_BRANCH="GKID-NH"
-  else
-    KERNEL_BRANCH="GKID-6.1"
-  fi
-else
-  IFS='|' read -r KERNEL_REPO KERNEL_BRANCH KERNEL_KMI <<< "$(resolve_kernel_source "$KERNEL_VERSION")"
-fi
+IFS='|' read -r KERNEL_REPO KERNEL_BRANCH KERNEL_KMI <<< "$(resolve_kernel_source "$KERNEL_VERSION")"
 
 ANDROID_RELEASE="$(android_release_for_version "$KERNEL_VERSION")"
 echo "KERNEL_VERSION=$KERNEL_VERSION" >> $GITHUB_ENV
@@ -58,11 +50,7 @@ trap 'echo "[-] Received SIGTERM at $(date) - possible GitHub kill" >> "$BUILD_L
 trap 'echo "[-] Received SIGINT at $(date)" >> "$BUILD_LOGS"' INT
 
 log "Cloning kernel source from $(simplify_gh_url "$KERNEL_REPO")"
-if kernel_version_eq "$KERNEL_VERSION" "6.1"; then
-  git clone -q --depth=1 --recurse-submodules "$KERNEL_REPO" -b "$KERNEL_BRANCH" "$KSRC"
-else
-  git clone -q --depth=1 "$KERNEL_REPO" -b "$KERNEL_BRANCH" "$KSRC"
-fi
+git clone -q --depth=1 "$KERNEL_REPO" -b "$KERNEL_BRANCH" "$KSRC"
 
 cd $KSRC
 LINUX_VERSION=$(make kernelversion)
@@ -86,13 +74,8 @@ SUSFS_URL="https://gitlab.com/simonpunk/susfs4ksu"
 SUSFS_DIR="$WORKDIR/susfs"
 SUSFS_PATCHES="${SUSFS_DIR}/kernel_patches"
 
-if kernel_version_eq "$KERNEL_VERSION" "6.1"; then
-  SUSFS_BRANCH="gki-android14-6.1"
-  SUSFS_PATCH="gki-android14-6.1"
-else
-  SUSFS_BRANCH="$(resolve_susfs_branch "$KERNEL_VERSION")"
-  SUSFS_PATCH="$SUSFS_BRANCH"
-fi
+SUSFS_BRANCH="$(resolve_susfs_branch "$KERNEL_VERSION")"
+SUSFS_PATCH="$SUSFS_BRANCH"
 
 log "Changelog of repos"
 clone_susfs 5
@@ -101,12 +84,8 @@ git log --pretty=format:"- [%h](https://${SUSFS_URL#https://}/commit/%H) %s" -5 
 > "$RELEASE_DIR/susfs_changelog-${KERNEL_VERSION}.txt"
 cd ..
 
-if kernel_version_eq "$KERNEL_VERSION" "6.1"; then
-  generate_gh_changelog "ahmed-alnassif/GKI-Duchamp-6.1" "$KERNEL_BRANCH" 10 "$RELEASE_DIR/android_kernel-6.1_changelog.txt"
-else
-  echo "No changelog generator wired up yet for $KERNEL_VERSION" \
-    > "$RELEASE_DIR/android_kernel-${KERNEL_VERSION}_changelog.txt"
-fi
+git -C "$KSRC" log -1 --pretty=format:"- \`%h\` %s (%cd) [AOSP ${KERNEL_BRANCH}, Linux ${LINUX_VERSION}]" --date=short \
+  > "$RELEASE_DIR/android_kernel-${KERNEL_VERSION}_changelog.txt"
 generate_gh_changelog "maxsteeel/nomount" "master" 5 "$RELEASE_DIR/nomount_changelog.txt"
 generate_gh_changelog "tiann/KernelSU" "main" 5 "$RELEASE_DIR/ksu_changelog.txt"
 generate_gh_changelog "Baka-SU/BakaSU" "main" 5 "$RELEASE_DIR/BakaSU_changelog.txt"
@@ -150,12 +129,14 @@ echo "::endgroup::"
 
 echo "::group::[+] Applied patches"
 
-if ! kernel_version_eq "$KERNEL_VERSION" "6.1"; then
-  apply_kernel_patches
-  apply_force_load_module_patch
-  apply_extract_cert_key_pass_patch
-  cleanup_abi_gki_protected_exports
+apply_kernel_patches
+if kernel_version_eq "$KERNEL_VERSION" "6.1"; then
+  grep -q "IS_ERR_OR_NULL(folio)" mm/readahead.c || { error "readahead NULL-check patch NOT applied"; exit 1; }
+  success "Verified IS_ERR_OR_NULL(folio) guard in mm/readahead.c"
 fi
+apply_force_load_module_patch
+apply_extract_cert_key_pass_patch
+cleanup_abi_gki_protected_exports
 
 
 log "Applying BBRv3 patch"
@@ -196,7 +177,7 @@ elif [ "$DROIDSPACES" = "true" ] || [ "$NH" = "true" ]; then
   apply_patch_file "$KERNEL_PATCHES/droidspaces/001.GKI-6.12-or-above-fix_sysvipc_kabi.patch"
 fi
 
-if [ "$NH" = "true" ] && ! kernel_version_eq "$KERNEL_VERSION" "6.1" && [ "$No_DS" = "false" ]; then
+if [ "$NH" = "true" ] && [ "$No_DS" = "false" ]; then
   log "Applying NetHunter patches"
   apply_patch_file "$KERNEL_PATCHES/nethunter/0001-mac80211-cfg80211-Add-monitor-mode-and-packet-inject.patch"
   git clone --depth=1 "https://github.com/ahmed-alnassif/rtw88"

@@ -24,7 +24,7 @@ on:
 
       LTO:
         description: enable LTO optimization
-        default: "fullLTO"
+        default: "noneLTO"
         type: choice
         options:
           - "noneLTO"
@@ -157,7 +157,6 @@ jobs:
       - name: Run Build Script
         env:
           GH_TOKEN: ${{ github.token }}
-          KERNEL_REPO: https://github.com/ahmed-alnassif/GKI-Duchamp-6.1
           KERNEL_VERSION: ${{ matrix.kernel_version }}
           KSU: ${{ matrix.KSU }}
           KSU_COMPAT: ${{ matrix.KSU_COMPAT }}
@@ -176,7 +175,6 @@ jobs:
         run: |
           export GIT_CLONE_PROTECTION_ACTIVE=false
           chmod +x *.sh py/*.py
-          sed -i '/log "Applying BBRv3 patch"/i apply_patch_file "$KERNEL_PATCHES/common/0010-mm-readahead-fix-null-folio-deref-in-do_page_cache_ra.patch"\ngrep -q "IS_ERR_OR_NULL(folio)" mm/readahead.c || { echo "::error::readahead patch NOT applied"; exit 1; }' build.sh
           ./build.sh
 
       - name: Create KernelSU module for wireless modules
@@ -335,7 +333,7 @@ jobs:
       - name: Load environment from builds and prepare release body
         env:
           TEST_INPUT: ${{ inputs.TEST }}
-          DROIDSPACES_INPUT: ${{ inputs.DroidSpaces }}
+          DROIDSPACES_INPUT: ${{ inputs.DROIDSPACES }}
           NH_INPUT: ${{ inputs.NH }}
           NM_INPUT: ${{ inputs.NM }}
           LTO_INPUT: ${{ inputs.LTO }}

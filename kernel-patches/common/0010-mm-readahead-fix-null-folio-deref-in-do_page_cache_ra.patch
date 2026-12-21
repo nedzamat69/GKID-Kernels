@@ -1,19 +1,13 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: nedzamat69 <nedzamat69@users.noreply.github.com>
-Date: Sun, 1 Nov 2026 16:00:00 +0100
-Subject: [PATCH] mm: readahead: fix NULL folio dereference in
- do_page_cache_ra()
+Date: Mon, 21 Dec 2026 09:10:00 +0100
+Subject: [PATCH] mm: readahead: harden folio check in do_page_cache_ra() with
+ IS_ERR_OR_NULL
 
-In Linux 6.1, filemap_get_folio() is a wrapper around
-__filemap_get_folio(mapping, index, 0, 0), which returns NULL (not an
-ERR_PTR) when a folio is not present in the page cache (e.g., due to
-__GFP_NORETRY allocation failure under direct reclaim, shadow entries,
-or concurrent eviction by kswapd/try_to_free_pages).
-
-Checking only !IS_ERR(folio) passes NULL into folio_flags(folio, 0) and
-set_bit(PG_oem_reserved_5, ...), causing an unconditional kernel panic
-(Unable to handle kernel NULL pointer dereference at virtual address 0)
-at do_page_cache_ra+0xa4. Use !IS_ERR_OR_NULL(folio) instead.
+Use !IS_ERR_OR_NULL(folio) instead of plain folio check in
+do_page_cache_ra() so both NULL returns (Linux 6.1 filemap_get_folio)
+and ERR_PTR returns are safely rejected before calling folio_flags()
+and set_bit(PG_oem_reserved_5, ...).
 
 Signed-off-by: nedzamat69 <nedzamat69@users.noreply.github.com>
 ---
@@ -21,14 +15,14 @@ Signed-off-by: nedzamat69 <nedzamat69@users.noreply.github.com>
  1 file changed, 1 insertion(+), 1 deletion(-)
 
 diff --git a/mm/readahead.c b/mm/readahead.c
-index 3fa78f4db8aa..e8d2049e91bb 100644
+index 111111111111..222222222222 100644
 --- a/mm/readahead.c
 +++ b/mm/readahead.c
-@@ -320,7 +320,7 @@ static void do_page_cache_ra(struct readahead_control *ractl,
+@@ -320,7 +320,7 @@ void do_page_cache_ra(struct readahead_control *ractl,
  		for (i = 0; i < nr_to_read; i++) {
  			struct folio *folio = filemap_get_folio(mapping, index + i);
  
--			if (!IS_ERR(folio)) {
+-			if (folio) {
 +			if (!IS_ERR_OR_NULL(folio)) {
  				set_bit(PG_oem_reserved_5, folio_flags(folio, 0));
  				folio_put(folio);
